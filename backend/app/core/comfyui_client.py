@@ -254,7 +254,9 @@ class ComfyUIClient:
             else:
                 logger.warning("Task completed but no images found in history")
 
-        ws_url = f"ws://{self.base_url.replace('http://', '').replace('https://', '')}/ws?clientId={task_client_id}"
+        ws_protocol = 'wss' if self.base_url.startswith('https') else 'ws'
+        ws_host = self.base_url.replace('http://', '').replace('https://', '').rstrip('/')
+        ws_url = f"{ws_protocol}://{ws_host}/ws?clientId={task_client_id}"
 
         try:
             logger.info(f"Connecting to WebSocket: {ws_url}")
@@ -272,11 +274,27 @@ class ComfyUIClient:
 
                     try:
                         # Receive message with timeout
-                        message_str = await asyncio.wait_for(
+                        message_data = await asyncio.wait_for(
                             websocket.recv(),
                             timeout=5.0
                         )
-                        message = json.loads(message_str)
+
+                        # Handle both string and binary messages
+                        if isinstance(message_data, bytes):
+                            try:
+                                message_str = message_data.decode('utf-8')
+                            except UnicodeDecodeError:
+                                logger.warning("Received binary data, skipping...")
+                                continue
+                        else:
+                            message_str = message_data
+
+                        try:
+                            message = json.loads(message_str)
+                        except json.JSONDecodeError as e:
+                            logger.warning(f"Failed to parse JSON message: {e}")
+                            continue
+
                         msg_type = message.get('type')
 
                         # Executing progress
@@ -436,13 +454,25 @@ class ComfyUIClient:
         Returns:
             dict: Modified workflow
         """
+        logger.info(f"modify_prompt_node: node_id={node_id} (type={type(node_id).__name__}), prompt={prompt[:50]}...")
+        logger.info(f"Available node IDs: {list(workflow.keys())[:10]}...")
+
         if node_id in workflow:
+            logger.info(f"Found node {node_id}, inputs={workflow[node_id].get('inputs', {})}")
             if "inputs" not in workflow[node_id]:
                 workflow[node_id]["inputs"] = {}
             workflow[node_id]["inputs"]["text"] = prompt
             logger.info(f"Modified prompt in node {node_id}")
         else:
             logger.warning(f"Node {node_id} not found in workflow")
+            # Try converting to int
+            try:
+                int_node_id = int(node_id)
+                if int_node_id in workflow:
+                    logger.info(f"Found node as integer {int_node_id}, using that instead")
+                    workflow[int_node_id]["inputs"]["text"] = prompt
+            except ValueError:
+                pass
 
         return workflow
 
@@ -483,6 +513,9 @@ class ComfyUIClient:
 
         # First, randomize all seed values in the workflow by default
         # This ensures random generation unless user explicitly sets a seed
+        # Note: EasySeed and similar nodes typically limit seed to 2^50
+        MAX_SEED = 2**50 - 1  # 1125899906842623
+
         for node_id, node_data in workflow.items():
             if not isinstance(node_data, dict) or 'inputs' not in node_data:
                 continue
@@ -492,7 +525,7 @@ class ComfyUIClient:
             for seed_param in ['seed', 'noise_seed']:
                 if seed_param in inputs and not isinstance(inputs[seed_param], list):
                     # Generate a random seed
-                    random_seed = random.randint(0, 0xffffffffffffffff)
+                    random_seed = random.randint(0, MAX_SEED)
                     inputs[seed_param] = random_seed
                     # Track the seed parameter (use generic 'seed' name)
                     actual_params['seed'] = random_seed
@@ -537,8 +570,9 @@ class ComfyUIClient:
                     current = current[part]
 
                 # Generate random seed if value is -1
+                MAX_SEED = 2**50 - 1
                 if param_name in ['seed', 'noise_seed'] and actual_value == -1:
-                    actual_value = random.randint(0, 0xffffffffffffffff)
+                    actual_value = random.randint(0, MAX_SEED)
                     logger.info(f"Generated random seed: {actual_value}")
 
                 current[parts[-1]] = actual_value
@@ -563,8 +597,9 @@ class ComfyUIClient:
                             # Found matching parameter
                             # Generate random seed if value is -1
                             actual_value = value
+                            MAX_SEED = 2**50 - 1
                             if param_name in ['seed', 'noise_seed'] and value == -1:
-                                actual_value = random.randint(0, 0xffffffffffffffff)
+                                actual_value = random.randint(0, MAX_SEED)
                                 logger.info(f"Generated random seed: {actual_value}")
 
                             inputs[pattern] = actual_value

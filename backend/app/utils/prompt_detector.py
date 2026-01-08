@@ -25,13 +25,24 @@ class PromptNodeDetector:
             if not isinstance(node_data, dict):
                 continue
 
-            # Check if it's a CLIPTextEncode node
-            if node_data.get("class_type") == "CLIPTextEncode":
-                # Check if it has text input
-                inputs = node_data.get("inputs", {})
-                if "text" in inputs:
-                    priority = PromptNodeDetector._calculate_priority(node_id, node_data)
-                    candidates.append((priority, node_id))
+            inputs = node_data.get("inputs", {})
+            
+            # Check if it has text input (supports both CLIPTextEncode and Text Multiline)
+            if "text" not in inputs:
+                continue
+
+            text_value = inputs.get("text")
+            
+            # Skip if text is a reference to another node (e.g., ["296", 0])
+            if isinstance(text_value, list):
+                continue
+
+            # Skip empty text
+            if not text_value or (isinstance(text_value, str) and text_value.strip() == ""):
+                continue
+
+            priority = PromptNodeDetector._calculate_priority(node_id, node_data, text_value)
+            candidates.append((priority, node_id))
 
         # Sort by priority (higher = better)
         candidates.sort(reverse=True, key=lambda x: x[0])
@@ -39,7 +50,7 @@ class PromptNodeDetector:
         return [node_id for _, node_id in candidates]
 
     @staticmethod
-    def _calculate_priority(node_id: str, node_data: dict[str, Any]) -> float:
+    def _calculate_priority(node_id: str, node_data: dict[str, Any], text_value: str = "") -> float:
         """
         Calculate priority score for prompt node.
         Higher score = more likely to be the main prompt.
@@ -47,11 +58,16 @@ class PromptNodeDetector:
         Args:
             node_id: Node ID
             node_data: Node data dictionary
+            text_value: The text value of the node
 
         Returns:
             float: Priority score
         """
         score = 0.0
+
+        # Prefer Text Multiline nodes (usually the main prompt source)
+        if node_data.get("class_type") == "Text Multiline":
+            score += 20
 
         # Check node title/metadata
         meta = node_data.get("_meta", {})
@@ -61,20 +77,24 @@ class PromptNodeDetector:
             # Positive indicators
             if "prompt" in title:
                 score += 10
-            if "positive" in title:
+            if "positive" in title or "主" in title or "正面" in title:
                 score += 8
             if "text" in title and "encode" in title:
                 score += 5
-            if "主" in title or "正面" in title:  # Chinese: main/positive
-                score += 8
 
             # Negative indicators
-            if "negative" in title:
-                score -= 10
-            if "负面" in title:  # Chinese: negative
+            if "negative" in title or "负面" in title:
                 score -= 10
             if "condition" in title and "zero" in title:
                 score -= 5
+
+        # Prefer longer text (more likely to be main prompt)
+        if isinstance(text_value, str):
+            text_length = len(text_value)
+            if text_length > 100:
+                score += 5
+            elif text_length > 50:
+                score += 3
 
         # Prefer lower node IDs (usually created first, often the main prompt)
         try:

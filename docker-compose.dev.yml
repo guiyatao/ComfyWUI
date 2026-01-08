@@ -1,0 +1,39 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: comfyui-webapp-backend-dev
+    ports:
+      - "8000:8000"
+    environment:
+      - COMFYUI_BASE_URL=https://nf5g7i3awc-8188.cnb.run/
+      - DATA_PATH=/app/data
+      - HOST=0.0.0.0
+      - PORT=8000
+    volumes:
+      - ./backend/data:/app/data
+      - ./backend/app:/app/app
+    networks:
+      - comfyui-network-dev
+    restart: unless-stopped
+    tty: true
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: comfyui-webapp-frontend-dev
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - comfyui-network-dev
+    restart: unless-stopped
+
+networks:
+  comfyui-network-dev:
+    driver: bridge

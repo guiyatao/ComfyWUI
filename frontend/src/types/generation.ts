@@ -8,6 +8,7 @@ export interface GenerationRequest {
 
 export interface GenerationResponse {
   prompt_id: string;
+  client_id: string;
   workflow_id: string;
   status: string;
   message?: string;

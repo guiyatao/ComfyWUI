@@ -1,7 +1,7 @@
 """
 FastAPI main application
 """
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import logging
@@ -23,6 +23,8 @@ app = FastAPI(
     description="API for managing ComfyUI workflows and generating images",
     version="1.0.0"
 )
+
+app.router.client_max_size = 50 * 1024 * 1024  # 50MB
 
 # Configure CORS
 app.add_middleware(

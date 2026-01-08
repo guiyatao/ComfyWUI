@@ -20,6 +20,7 @@ class GenerationResponse(BaseModel):
     """Response from generation request"""
 
     prompt_id: str
+    client_id: str  # WebSocket client_id for monitoring
     workflow_id: str
     status: str  # "queued", "processing", "completed", "failed"
     message: Optional[str] = None

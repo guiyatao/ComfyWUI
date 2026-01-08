@@ -625,13 +625,14 @@ function AppContent() {
         return;
       }
 
-      const promptId = await localGeneration.generate({
+      const result = await localGeneration.generate({
         workflowId: selectedWorkflow,
         prompt,
         uploadedImageFile: localImageUpload.uploadedFile || undefined,
       });
 
-      if (promptId) {
+      if (result) {
+        const { promptId } = result;
         const savedOverrides = localStorage.getItem('parameterOverrides');
         let overrideParams: any = null;
 

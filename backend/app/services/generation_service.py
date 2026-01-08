@@ -107,6 +107,7 @@ class GenerationService:
 
             return GenerationResponse(
                 prompt_id=prompt_id,
+                client_id=task_client_id,
                 workflow_id=request.workflow_id,
                 status="queued",
                 message="Generation task submitted successfully"
@@ -116,6 +117,7 @@ class GenerationService:
             logger.error(f"Generation failed: {str(e)}")
             return GenerationResponse(
                 prompt_id="",
+                client_id="",
                 workflow_id=request.workflow_id,
                 status="failed",
                 message=str(e)

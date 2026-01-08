@@ -13,8 +13,13 @@ interface GenerateParams {
   uploadedImageFile?: string;
 }
 
+interface GenerateResult {
+  promptId: string;
+  clientId: string;
+}
+
 interface UseLocalGenerationReturn {
-  generate: (params: GenerateParams) => Promise<string | null>;
+  generate: (params: GenerateParams) => Promise<GenerateResult | null>;
 }
 
 /**
@@ -27,7 +32,7 @@ interface UseLocalGenerationReturn {
 export function useLocalGeneration(options: UseLocalGenerationOptions): UseLocalGenerationReturn {
   const { workflows, onGenerationStart, onError } = options;
 
-  const generate = async (params: GenerateParams): Promise<string | null> => {
+  const generate = async (params: GenerateParams): Promise<GenerateResult | null> => {
     const { workflowId, prompt, uploadedImageFile } = params;
 
     if (!workflowId) {
@@ -98,7 +103,7 @@ export function useLocalGeneration(options: UseLocalGenerationOptions): UseLocal
       onGenerationStart(newGeneratingImage);
 
       // Return prompt_id for WebSocket monitoring
-      return response.prompt_id;
+      return { promptId: response.prompt_id, clientId: response.client_id };
     } catch (err: any) {
       onError(`Generation failed: ${err.message}`);
       return null;
